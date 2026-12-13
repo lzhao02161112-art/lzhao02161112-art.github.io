@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Aura4K - 极光流体光影背景生成器 (3840x2160)</title>
+  <style>
+    :root {
+      --glass-bg: rgba(20, 20, 25, 0.6);
+      --glass-border: rgba(255, 255, 255, 0.15);
+      --text-main: #ffffff;
+      --text-sub: #a0a0ab;
+      --accent: #6366f1;
+      --accent-hover: #4f46e5;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background-color: #09090b;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    /* 全屏实时预览画布 */
+    #previewCanvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    /* 悬浮毛玻璃控制面板 */
+    .control-panel {
+      position: fixed;
+      right: 32px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 340px;
+      background: var(--glass-bg);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid var(--glass-border);
+      border-radius: 24px;
+      padding: 28px;
+      z-index: 10;
+      color: var(--text-main);
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
+      transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+
+    .control-panel.hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(-50%) translateX(20px);
+    }
+
+    .header {
+      margin-bottom: 24px;
+    }
+
+    .header h1 {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge {
+      font-size: 11px;
+      background: rgba(255, 255, 255, 0.15);
+      padding: 2px 8px;
+      border-radius: 99px;
+      font-weight: 600;
+      color: #e2e8f0;
+    }
+
+    .header p {
+      font-size: 13px;
+      color: var(--text-sub);
+      margin-top: 4px;
+    }
+
+    .control-group {
+      margin-bottom: 20px;
+    }
+
+    .control-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      color: #e2e8f0;
+      margin-bottom: 8px;
+      font-weight: 500;
+    }
+
+    /* 颜色选择器网格 */
+    .color-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+
+    .color-item {
+      position: relative;
+      height: 36px;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 2px solid rgba(255, 255, 255, 0.2);
+      cursor: pointer;
+      transition: transform 0.2s;
+    }
+
+    .color-item:hover {
+      transform: scale(1.05);
+    }
+
+    .color-item input[type="color"] {
+      position: absolute;
+      top: -50%;
+      left: -50%;
+      width: 200%;
+      height: 200%;
+      cursor: pointer;
+      border: none;
+    }
+
+    /* 滑动条样式 */
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: 99px;
+      outline: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #ffffff;
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+      transition: transform 0.15s;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.2);
+    }
+
+    /* 预设主题按钮 */
+    .presets {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .preset-btn {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #fff;
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .preset-btn:hover {
+      background: rgba(255, 255, 255, 0.18);
+    }
+
+    /* 操作按钮组 */
+    .actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 24px;
+    }
+
+    .btn {
+      width: 100%;
+      padding: 12px;
+      border-radius: 12px;
+      border: none;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+
+    .btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.18);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #6366f1, #a855f7);
+      color: #fff;
+      box-shadow: 0 4px 15px rgba(99, 102, 241, 0.4);
+    }
+
+    .btn-primary:hover {
+      opacity: 0.92;
+      transform: translateY(-1px);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    /* 隐藏/显示面板按钮 */
+    .toggle-ui-btn {
+      position: fixed;
+      bottom: 24px;
+      right: 32px;
+      z-index: 20;
+      background: var(--glass-bg);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--glass-border);
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 99px;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .toggle-ui-btn:hover {
+      background: rgba(255, 255, 255, 0.15);
+    }
+
+    /* 移动端响应式底部抽屉适配 */
+    @media (max-width: 600px) {
+      .control-panel {
+        right: 0;
+        left: 0;
+        top: auto;
+        bottom: 0;
+        width: 100%;
+        transform: translateY(0);
+        border-radius: 24px 24px 0 0;
+        padding: 22px 20px 28px;
+        max-height: 75vh;
+        overflow-y: auto;
+      }
+
+      .control-panel.hidden {
+        transform: translateY(100%);
+      }
+
+      .header {
+        margin-bottom: 16px;
+      }
+
+      .control-group {
+        margin-bottom: 14px;
+      }
+
+      .toggle-ui-btn {
+        top: 16px;
+        bottom: auto;
+        right: 16px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="previewCanvas"></canvas>
+  <button class="toggle-ui-btn" id="toggleUiBtn">👁️ 隐藏面板</button>
+
+  <div class="control-panel" id="controlPanel">
+    <div class="header">
+      <h1>Aura4K <span class="badge">3840 × 2160</span></h1>
+      <p>丝滑动态流体与光影壁纸生成器</p>
+    </div>
+
+    <div class="control-group">
+      <div class="control-label"><span>光影色彩 (点击自定义)</span></div>
+      <div class="color-grid">
+        <div class="color-item"><input type="color" id="color0" value="#0f172a"></div>
+        <div class="color-item"><input type="color" id="color1" value="#4f46e5"></div>
+        <div class="color-item"><input type="color" id="color2" value="#ec4899"></div>
+        <div class="color-item"><input type="color" id="color3" value="#06b6d4"></div>
+      </div>
+    </div>
+
+    <div class="control-group">
+      <div class="control-label"><span>灵感预设</span></div>
+      <div class="presets">
+        <button class="preset-btn" onclick="applyPreset(['#0f172a', '#4f46e5', '#ec4899', '#06b6d4'])">赛博极光</button>
+        <button class="preset-btn" onclick="applyPreset(['#18181b', '#f97316', '#ef4444', '#eab308'])">日落余晖</button>
+        <button class="preset-btn" onclick="applyPreset(['#022c22', '#10b981', '#047857', '#34d399'])">深海翡翠</button>
+        <button class="preset-btn" onclick="applyPreset(['#1e1b4b', '#8b5cf6', '#c084fc', '#38bdf8'])">星云幻紫</button>
+      </div>
+    </div>
+
+    <div class="control-group">
+      <div class="control-label">
+        <span>光影柔和度 (光晕半径)</span>
+        <span id="blurVal">75%</span>
+      </div>
+      <input type="range" id="blurRange" min="40" max="100" value="75">
+    </div>
+
+    <div class="control-group">
+      <div class="control-label">
+        <span>流动速度</span>
+        <span id="speedVal">1.0x</span>
+      </div>
+      <input type="range" id="speedRange" min="0" max="30" value="10">
+    </div>
+
+    <div class="control-group">
+      <div class="control-label">
+        <span>胶片颗粒质感</span>
+        <span id="noiseVal">15%</span>
+      </div>
+      <input type="range" id="noiseRange" min="0" max="40" value="15">
+    </div>
+
+    <div class="actions">
+      <button class="btn btn-secondary" id="randomBtn">✨ 随机重塑光影</button>
+      <button class="btn btn-primary" id="downloadBtn">⬇️ 导出 4K 超清壁纸 (PNG)</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('previewCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // 4K 目标分辨率
+    const TARGET_WIDTH = 3840;
+    const TARGET_HEIGHT = 2160;
+
+    // 状态配置
+    let config = {
+      colors: ['#0f172a', '#4f46e5', '#ec4899', '#06b6d4'], // index 0 为底色，1-3为光源色
+      radiusFactor: 0.75,
+      speed: 1.0,
+      noiseOpacity: 0.15
+    };
+
+    // 光源球体对象
+    let orbs = [];
+    const ORB_COUNT = 6;
+
+    // 离屏噪点纹理（提升60FPS性能并消除色带）
+    let noiseCanvas = document.createElement('canvas');
+    noiseCanvas.width = 256;
+    noiseCanvas.height = 256;
+    let noiseCtx = noiseCanvas.getContext('2d');
+
+    function generateNoiseTexture() {
+      const imgData = noiseCtx.createImageData(256, 256);
+      const data = imgData.data;
+      for (let i = 0; i < data.length; i += 4) {
+        const val = Math.random() * 255;
+        data[i] = val;
+        data[i + 1] = val;
+        data[i + 2] = val;
+        data[i + 3] = 255;
+      }
+      noiseCtx.putImageData(imgData, 0, 0);
+    }
+
+    // 初始化光源球体（使用 0~1 的归一化坐标，实现任意分辨率完美映射）
+    function initOrbs() {
+      orbs = [];
+      for (let i = 0; i < ORB_COUNT; i++) {
+        orbs.push({
+          x: Math.random(),
+          y: Math.random(),
+          vx: (Math.random() - 0.5) * 0.002,
+          vy: (Math.random() - 0.5) * 0.002,
+          baseRadius: 0.4 + Math.random() * 0.35,
+          colorIndex: (i % 3) + 1,
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+    }
+
+    // 调整预览画布尺寸（限制最大内部分辨率为 1920 宽度，确保 4K 屏下依然满帧流畅）
+    function resize() {
+      const maxPreviewWidth = 1920;
+      const scale = window.innerWidth > maxPreviewWidth ? maxPreviewWidth / window.innerWidth : 1;
+      canvas.width = Math.round(window.innerWidth * scale);
+      canvas.height = Math.round(window.innerHeight * scale);
+    }
+    window.addEventListener('resize', resize);
+
+    // 核心渲染函数：同时支持实时预览和 3840x2160 离屏渲染
+    function renderFrame(targetCtx, width, height, time) {
+      // 1. 绘制深邃底色
+      targetCtx.globalCompositeOperation = 'source-over';
+      targetCtx.fillStyle = config.colors[0];
+      targetCtx.fillRect(0, 0, width, height);
+
+      // 2. 使用 screen 混合模式叠加发光流体球体，产生自然的高光交融
+      targetCtx.globalCompositeOperation = 'screen';
+      const maxDim = Math.max(width, height);
+
+      orbs.forEach((orb) => {
+        // 呼吸感半径变化
+        const pulse = Math.sin(time * 0.001 + orb.phase) * 0.08;
+        const radius = maxDim * (orb.baseRadius + pulse) * config.radiusFactor;
+
+        const cx = orb.x * width;
+        const cy = orb.y * height;
+
+        const gradient = targetCtx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+        const hex = config.colors[orb.colorIndex];
+
+        // 将 Hex 转为 RGBA 实现丝滑径向衰减
+        const r = parseInt(hex.slice(1, 3), 16);
+        const g = parseInt(hex.slice(3, 5), 16);
+        const b = parseInt(hex.slice(5, 7), 16);
+
+        gradient.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.85)`);
+        gradient.addColorStop(0.5, `rgba(${r}, ${g}, ${b}, 0.35)`);
+        gradient.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+
+        targetCtx.fillStyle = gradient;
+        targetCtx.beginPath();
+        targetCtx.arc(cx, cy, radius, 0, Math.PI * 2);
+        targetCtx.fill();
+      });
+
+      // 3. 叠加胶片微粒质感（按分辨率等比缩放，保证 4K 导出图与预览颗粒感一致）
+      if (config.noiseOpacity > 0) {
+        targetCtx.globalCompositeOperation = 'overlay';
+        targetCtx.globalAlpha = config.noiseOpacity;
+        const pattern = targetCtx.createPattern(noiseCanvas, 'repeat');
+        if (pattern && pattern.setTransform) {
+          const grainScale = Math.max(1, width / 1920);
+          pattern.setTransform(new DOMMatrix().scale(grainScale, grainScale));
+        }
+        targetCtx.fillStyle = pattern;
+        targetCtx.fillRect(0, 0, width, height);
+        targetCtx.globalAlpha = 1.0;
+      }
+    }
+
+    // 动画主循环
+    let lastTime = 0;
+    function animate(time) {
+      const dt = (time - lastTime) || 16;
+      lastTime = time;
+
+      // 更新球体位置（平滑边界反弹）
+      orbs.forEach(orb => {
+        orb.x += orb.vx * config.speed * (dt / 16);
+        orb.y += orb.vy * config.speed * (dt / 16);
+
+        if (orb.x < -0.1 || orb.x > 1.1) orb.vx *= -1;
+        if (orb.y < -0.1 || orb.y > 1.1) orb.vy *= -1;
+      });
+
+      renderFrame(ctx, canvas.width, canvas.height, time);
+      requestAnimationFrame(animate);
+    }
+
+    // UI 事件绑定
+    [0, 1, 2, 3].forEach(i => {
+      const el = document.getElementById(`color${i}`);
+      el.addEventListener('input', (e) => {
+        config.colors[i] = e.target.value;
+      });
+    });
+
+    window.applyPreset = function(colors) {
+      config.colors = [...colors];
+      colors.forEach((c, i) => {
+        document.getElementById(`color${i}`).value = c;
+      });
+    };
+
+    document.getElementById('blurRange').addEventListener('input', (e) => {
+      config.radiusFactor = e.target.value / 100;
+      document.getElementById('blurVal').innerText = `${e.target.value}%`;
+    });
+
+    document.getElementById('speedRange').addEventListener('input', (e) => {
+      config.speed = e.target.value / 10;
+      document.getElementById('speedVal').innerText = `${config.speed.toFixed(1)}x`;
+    });
+
+    document.getElementById('noiseRange').addEventListener('input', (e) => {
+      config.noiseOpacity = e.target.value / 100;
+      document.getElementById('noiseVal').innerText = `${e.target.value}%`;
+    });
+
+    // 随机生成协调的色彩与位置
+    document.getElementById('randomBtn').addEventListener('click', () => {
+      const baseHue = Math.floor(Math.random() * 360);
+      const hslToHex = (h, s, l) => {
+        l /= 100;
+        const a = s * Math.min(l, 1 - l) / 100;
+        const f = n => {
+          const k = (n + h / 30) % 12;
+          const color = l - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
+          return Math.round(255 * color).toString(16).padStart(2, '0');
+        };
+        return `#${f(0)}${f(8)}${f(4)}`;
+      };
+
+      const newColors = [
+        hslToHex(baseHue, 45, 8), // 深邃背景色
+        hslToHex((baseHue + 20) % 360, 85, 55),
+        hslToHex((baseHue + 140) % 360, 80, 55),
+        hslToHex((baseHue + 220) % 360, 90, 60)
+      ];
+      applyPreset(newColors);
+      initOrbs();
+    });
+
+    // 导出 3840x2160 超清图片
+    document.getElementById('downloadBtn').addEventListener('click', () => {
+      const btn = document.getElementById('downloadBtn');
+      btn.disabled = true;
+      btn.innerText = '⏳ 正在渲染 3840×2160...';
+
+      setTimeout(() => {
+        const exportCanvas = document.createElement('canvas');
+        exportCanvas.width = TARGET_WIDTH;
+        exportCanvas.height = TARGET_HEIGHT;
+        const exportCtx = exportCanvas.getContext('2d');
+
+        renderFrame(exportCtx, TARGET_WIDTH, TARGET_HEIGHT, performance.now());
+
+        exportCanvas.toBlob((blob) => {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `Aura4K-Wallpaper-${Date.now()}.png`;
+          a.click();
+          URL.revokeObjectURL(url);
+
+          btn.disabled = false;
+          btn.innerText = '⬇️ 导出 4K 超清壁纸 (PNG)';
+        }, 'image/png');
+      }, 50);
+    });
+
+    // 沉浸式预览开关
+    const toggleBtn = document.getElementById('toggleUiBtn');
+    const panel = document.getElementById('controlPanel');
+    toggleBtn.addEventListener('click', () => {
+      panel.classList.toggle('hidden');
+      toggleBtn.innerText = panel.classList.contains('hidden') ? '🎛️ 显示面板' : '👁️ 隐藏面板';
+    });
+
+    // 启动引擎
+    resize();
+    generateNoiseTexture();
+    initOrbs();
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
